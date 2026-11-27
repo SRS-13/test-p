@@ -34,10 +34,20 @@ def test_health_and_docs(client):
     assert client.get('/openapi.json').status_code == 200
 
 def test_existing_route_coverage():
-    actual = {(m.lower(), r.path.rstrip('/')) for r in app.routes if hasattr(r, 'methods') for m in r.methods}
+    actual = {(method, path.rstrip('/')) for path, operations in app.openapi()['paths'].items()
+              for method in operations if method in {'get', 'post', 'put', 'patch', 'delete'}}
     expected = json.loads(Path(__file__).with_name('expected_routes.json').read_text())
     assert expected, 'The API contract must not be empty'
     assert {tuple(route) for route in expected} <= actual
+
+
+def test_trailing_slash_redirect_preserves_post(client):
+    response = client.post('/api/auth/login/', json={}, follow_redirects=False)
+    assert response.status_code == 307
+    assert response.headers['location'].endswith('/api/auth/login')
+    response = client.post('/api/auth/login/', json={})
+    assert response.status_code == 400
+    assert response.json() == {'error': 'Username and password are required'}
 
 
 def test_server_contains_only_python_backend():
